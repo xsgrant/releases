@@ -1,0 +1,85 @@
+services:
+  app:
+    image: ${DEMO_APP_IMAGE:-ghcr.io/xsgrant/releases:latest}
+    container_name: xsgrant-demo-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      APP_ENV: keycloak
+      IDM_PROVIDER: keycloak
+      READ_ONLY_ROOT_FILESYSTEM: "true"
+      REQUIRE_EXTERNAL_DB: "true"
+      FRONTEND_API_BASE_URL: http://localhost:8000
+      FRONTEND_AUTH_PROVIDER: oidc
+      FRONTEND_OIDC_AUTHORITY: http://localhost:8080/realms/xsgrant
+      FRONTEND_OIDC_CLIENT_ID: xsgrant-frontend
+      FRONTEND_OIDC_REDIRECT_URI: http://localhost:8000
+      FRONTEND_OIDC_POST_LOGOUT_REDIRECT_URI: http://localhost:8000
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: xsgrant
+      KEYCLOAK_CLIENT_ID: xsgrant-service-account
+      KEYCLOAK_CLIENT_SECRET: xsgrant-service-account-secret
+      OIDC_ISSUER_URL: http://localhost:8080/realms/xsgrant
+      OIDC_DISCOVERY_URL: http://keycloak:8080/realms/xsgrant
+      JWT_AUD_CLAIM: xsgrant-frontend
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: xsgrant
+      DB_PASSWORD: xsgrant_password
+      DB_NAME: xsgrant
+      NOTIFICATION_SMTP_HOST: mailpit
+      NOTIFICATION_SMTP_PORT: 1025
+    ports:
+      - "8000:8000"
+
+  mailpit:
+    image: axllent/mailpit:v1.28
+    container_name: xsgrant-demo-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  postgres:
+    image: ${DEMO_POSTGRES_IMAGE:-ghcr.io/xsgrant/releases/demo-postgres:latest}
+    container_name: xsgrant-demo-postgres
+    environment:
+      POSTGRES_USER: xsgrant
+      POSTGRES_PASSWORD: xsgrant_password
+      POSTGRES_DB: xsgrant
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xsgrant -d xsgrant"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  keycloak:
+    image: ${DEMO_KEYCLOAK_IMAGE:-ghcr.io/xsgrant/releases/demo-keycloak:latest}
+    container_name: xsgrant-demo-keycloak
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_STRICT: false
+      KC_HTTP_ENABLED: true
+      KC_HEALTH_ENABLED: true
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "exec 3<>/dev/tcp/127.0.0.1/8080;echo -e 'GET /health/ready HTTP/1.1\\r\\nhost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n' >&3;if [ $? -eq 0 ]; then exit 0;else exit 1;fi;",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
